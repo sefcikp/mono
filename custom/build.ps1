@@ -108,6 +108,8 @@ $msbArgs += @("/t:$target", '/nologo', '/v:minimal')
 $proj = Join-Path $src 'msvc\libmono-dynamic.vcxproj'
 
 Write-Host "MSBuild: $($found.MsBuild)`nToolset: $PlatformToolset (MSVC $($found.Msvc.Name), cl $clVersion)`nSDK: $sdkUsed`nSource: $src ($label)"
+# the msvc custom build steps call batch files from the current dir (cmd must search it)
+Remove-Item Env:NoDefaultCurrentDirectoryInExePath -ErrorAction SilentlyContinue
 $t0 = Get-Date
 & $found.MsBuild $proj @msbArgs
 if ($LASTEXITCODE -ne 0) { throw "MSBuild failed ($LASTEXITCODE)" }
