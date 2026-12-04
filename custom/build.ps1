@@ -32,7 +32,7 @@ $customDir = $PSScriptRoot
 $repo = Split-Path $customDir -Parent
 $base = Get-Content (Join-Path $customDir 'upstream-base.json') -Raw | ConvertFrom-Json
 
-function Git([string]$dir, [string[]]$a) {
+function Invoke-Git([string]$dir, [string[]]$a) {
 	$r = & git -C $dir @a 2>&1
 	if ($LASTEXITCODE -ne 0) { throw "git $($a -join ' ') failed in $dir`n$r" }
 	return ($r | Out-String).Trim()
@@ -73,22 +73,22 @@ $worktree = $null
 if ($Vanilla) {
 	$worktree = Join-Path $customDir 'work\vanilla'
 	if (Test-Path $worktree) { & git -C $repo worktree remove --force $worktree 2>&1 | Out-Null; Remove-Item $worktree -Recurse -Force -ErrorAction SilentlyContinue }
-	Git $repo @('fetch', '--depth', '1', 'upstream', $base.mono) | Out-Null
-	Git $repo @('worktree', 'add', '--detach', $worktree, $base.mono) | Out-Null
-	Git $worktree @('submodule', 'update', '--init', '--depth', '1', 'external/bdwgc') | Out-Null
+	Invoke-Git $repo @('fetch', '--depth', '1', 'upstream', $base.mono) | Out-Null
+	Invoke-Git $repo @('worktree', 'add', '--detach', $worktree, $base.mono) | Out-Null
+	Invoke-Git $worktree @('submodule', 'update', '--init', '--depth', '1', 'external/bdwgc') | Out-Null
 	$src = $worktree
 	$AllowDirty = $true # fresh worktree
 	$label = 'vanilla'
 } else {
-	Git $repo @('submodule', 'update', '--init', '--depth', '1', 'external/bdwgc') | Out-Null
+	Invoke-Git $repo @('submodule', 'update', '--init', '--depth', '1', 'external/bdwgc') | Out-Null
 	$label = 'custom'
 }
 $bdwgcDir = Join-Path $src 'external\bdwgc'
-$dirty = (Git $src @('status', '--porcelain', '--ignore-submodules=none')) + (Git $bdwgcDir @('status', '--porcelain'))
+$dirty = (Invoke-Git $src @('status', '--porcelain', '--ignore-submodules=none')) + (Invoke-Git $bdwgcDir @('status', '--porcelain'))
 if ($dirty -and -not $AllowDirty) { throw "Working tree is dirty (mono or external/bdwgc); commit or pass -AllowDirty.`n$dirty" }
 
-$monoCommit = Git $src @('rev-parse', 'HEAD')
-$bdwgcCommit = Git $bdwgcDir @('rev-parse', 'HEAD')
+$monoCommit = Invoke-Git $src @('rev-parse', 'HEAD')
+$bdwgcCommit = Invoke-Git $bdwgcDir @('rev-parse', 'HEAD')
 
 # ---- build ----
 $props = [ordered]@{
