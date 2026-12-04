@@ -101,7 +101,8 @@ $props = [ordered]@{
 }
 if ($WindowsSdkVersion) { $props['WindowsTargetPlatformVersion'] = $WindowsSdkVersion }
 $msbArgs = @($props.GetEnumerator() | ForEach-Object { "/p:$($_.Key)=$($_.Value)" })
-$msbArgs += @('/t:' + ($Clean ? 'Clean,Build' : 'Build'), '/m', '/nologo', '/v:minimal')
+$target = if ($Clean) { 'Clean,Build' } else { 'Build' }
+$msbArgs += @("/t:$target", '/m', '/nologo', '/v:minimal')
 $proj = Join-Path $src 'msvc\libmono-dynamic.vcxproj'
 
 Write-Host "MSBuild: $($found.MsBuild)`nToolset: $PlatformToolset (MSVC $($found.Msvc.Name), cl $clVersion)`nSDK: $sdkUsed`nSource: $src ($label)"
