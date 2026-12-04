@@ -76,11 +76,13 @@ if ($Vanilla) {
 	Invoke-Git $repo @('fetch', '--depth', '1', 'upstream', $base.mono) | Out-Null
 	Invoke-Git $repo @('worktree', 'add', '--detach', $worktree, $base.mono) | Out-Null
 	Invoke-Git $worktree @('submodule', 'update', '--init', '--depth', '1', 'external/bdwgc') | Out-Null
+	Invoke-Git (Join-Path $worktree "external/bdwgc") @("submodule", "update", "--init", "--depth", "1", "libatomic_ops") | Out-Null
 	$src = $worktree
 	$AllowDirty = $true # fresh worktree
 	$label = 'vanilla'
 } else {
 	Invoke-Git $repo @('submodule', 'update', '--init', '--depth', '1', 'external/bdwgc') | Out-Null
+	Invoke-Git (Join-Path $repo "external/bdwgc") @("submodule", "update", "--init", "--depth", "1", "libatomic_ops") | Out-Null
 	$label = 'custom'
 }
 $bdwgcDir = Join-Path $src 'external\bdwgc'
@@ -102,7 +104,7 @@ $props = [ordered]@{
 if ($WindowsSdkVersion) { $props['WindowsTargetPlatformVersion'] = $WindowsSdkVersion }
 $msbArgs = @($props.GetEnumerator() | ForEach-Object { "/p:$($_.Key)=$($_.Value)" })
 $target = if ($Clean) { 'Clean,Build' } else { 'Build' }
-$msbArgs += @("/t:$target", '/m', '/nologo', '/v:minimal')
+$msbArgs += @("/t:$target", '/nologo', '/v:minimal')
 $proj = Join-Path $src 'msvc\libmono-dynamic.vcxproj'
 
 Write-Host "MSBuild: $($found.MsBuild)`nToolset: $PlatformToolset (MSVC $($found.Msvc.Name), cl $clVersion)`nSDK: $sdkUsed`nSource: $src ($label)"

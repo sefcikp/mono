@@ -27,7 +27,7 @@ object stays alive (leak tracing).
 
 Output: `custom/out/<custom|vanilla>/<Configuration>/` with `mono-2.0-bdwgc.dll`, `.pdb` and `manifest.json`
 (commits, upstream bases, msbuild properties, toolset, compiler, SDK, time, sha256).
-The script refuses a dirty tree unless `-AllowDirty`. Only `external/bdwgc` is initialised (shallow); no other submodule is needed.
+The script refuses a dirty tree unless `-AllowDirty`. Only `external/bdwgc` and its nested `libatomic_ops` are initialised (shallow, ~1 MB); no other submodule is needed.
 
 Unity's recipe: `external/buildscripts/build_win_no_cygwin.pl` -> `build_runtime_vs.pl` runs msbuild on `msvc/mono.sln`
 with `Configuration`, `Platform=x64`, `MONO_TARGET_GC=boehm`, `MONO_USE_STATIC_C_RUNTIME=true` (static CRT).
