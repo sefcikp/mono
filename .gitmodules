@@ -70,4 +70,5 @@
 	branch = release/6.x
 [submodule "external/bdwgc"]
 	path = external/bdwgc
-	url = https://github.com/Unity-Technologies/bdwgc.git
+	url = https://github.com/sefcikp/bdwgc.git
+	branch = custom/6000.0-mbe

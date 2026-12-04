@@ -857,3 +857,10 @@ void mono_unity_liveness_free_struct(LivenessState *state)
 	block_array_destroy(state->process_array, state);
 	g_free(state);
 }
+
+struct GCCustomRootPathLink;
+size_t GC_custom_collect_and_backtrace(void* ptrflipped, struct GCCustomRootPathLink* buffer, size_t buffSize);
+MONO_API uint32_t mono_custom_trace_object_by_gc_marker(void* ptrflipped, struct GCCustomRootPathLink* buffer, uint32_t buffSize)
+{
+	return (uint32_t) GC_custom_collect_and_backtrace(ptrflipped, buffer, (size_t) buffSize);
+}
