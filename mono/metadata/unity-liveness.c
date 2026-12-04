@@ -864,3 +864,34 @@ MONO_API uint32_t mono_custom_trace_object_by_gc_marker(void* ptrflipped, struct
 {
 	return (uint32_t) GC_custom_collect_and_backtrace(ptrflipped, buffer, (size_t) buffSize);
 }
+
+void GC_custom_trace_get_stats(unsigned* flags, unsigned* entries_used, unsigned* capacity, unsigned* segments_used);
+void GC_custom_trace_set_capacity(unsigned requested_entries);
+void GC_custom_trace_release(void);
+
+/*
+ * Statistics of the last trace. flags: bit0 = back-pointer table overflowed, bit1 = thread stack segment array
+ * overflowed. entries_used = entries recorded, capacity = table size (0 if no table), segments_used = recorded
+ * thread stack segments. Out pointers may be NULL.
+ */
+MONO_API void mono_custom_trace_get_stats(uint32_t* out_flags, uint32_t* out_entries_used, uint32_t* out_capacity, uint32_t* out_segments_used)
+{
+	unsigned flags = 0, entries = 0, capacity = 0, segments = 0;
+	GC_custom_trace_get_stats(&flags, &entries, &capacity, &segments);
+	if (out_flags) *out_flags = flags;
+	if (out_entries_used) *out_entries_used = entries;
+	if (out_capacity) *out_capacity = capacity;
+	if (out_segments_used) *out_segments_used = segments;
+}
+
+/* Back-pointer table size for the next trace (rounded up to the next prime of the table, up to 100000007; 0 = default 13845163). */
+MONO_API void mono_custom_trace_set_capacity(uint32_t requested_entries)
+{
+	GC_custom_trace_set_capacity((unsigned)requested_entries);
+}
+
+/* Frees the back-pointer table. Caller must ensure no trace is running; the next trace reallocates it. */
+MONO_API void mono_custom_trace_release(void)
+{
+	GC_custom_trace_release();
+}
