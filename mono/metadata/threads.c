@@ -7239,3 +7239,134 @@ mono_bool mono_thread_has_sufficient_execution_stack (void)
 	}
 	return TRUE;
 }
+
+// CUSTOM
+typedef struct {
+	guint32 index;
+	guint32 offset;
+	MonoClassField *field;
+	guint32 offset_in_field;
+} CustomThreadStaticFieldSearch;
+
+static void
+custom_thread_static_field_cb (gpointer key, gpointer value, gpointer user_data)
+{
+	CustomThreadStaticFieldSearch *s = (CustomThreadStaticFieldSearch *)user_data;
+	MonoClassField *field = (MonoClassField *)key;
+	guint32 raw = GPOINTER_TO_UINT (value);
+	int align;
+	guint32 size;
+
+	if (s->field)
+		return;
+	if (ACCESS_SPECIAL_STATIC_OFFSET (raw, type) != SPECIAL_STATIC_OFFSET_TYPE_THREAD)
+		return;
+	if (ACCESS_SPECIAL_STATIC_OFFSET (raw, index) != s->index)
+		return;
+	size = (guint32)mono_type_size (field->type, &align);
+	if (size == 0)
+		size = 1;
+	guint32 foff = ACCESS_SPECIAL_STATIC_OFFSET (raw, offset);
+	if (s->offset >= foff && s->offset < foff + size) {
+		s->field = field;
+		s->offset_in_field = s->offset - foff;
+	}
+}
+
+static void
+custom_thread_static_domain_cb (MonoDomain *domain, gpointer user_data)
+{
+	CustomThreadStaticFieldSearch *s = (CustomThreadStaticFieldSearch *)user_data;
+	if (s->field)
+		return;
+	mono_domain_lock (domain);
+	if (domain->special_static_fields)
+		g_hash_table_foreach (domain->special_static_fields, custom_thread_static_field_cb, s);
+	mono_domain_unlock (domain);
+}
+
+typedef struct {
+	void *block_base;
+	MonoInternalThread *thread;
+	guint32 index;
+} CustomThreadStaticBlockSearch;
+
+static void
+custom_thread_static_thread_cb (gpointer key, gpointer value, gpointer user_data)
+{
+	CustomThreadStaticBlockSearch *s = (CustomThreadStaticBlockSearch *)user_data;
+	MonoInternalThread *thread = (MonoInternalThread *)value;
+	gpointer *sd = thread->static_data;
+
+	if (s->thread || !sd)
+		return;
+	for (int i = 0; i < NUM_STATIC_DATA_IDX; ++i) {
+		if (sd [i] == s->block_base) {
+			s->thread = thread;
+			s->index = (guint32)i;
+			return;
+		}
+	}
+}
+
+/*
+ * Classify a back-pointer-trace link "heap block block_base, byte offset offset" as thread-static data.
+ * In the Boehm build every thread-static block (MonoInternalThread.static_data [0..7]) is a
+ * GC_MALLOC_UNCOLLECTABLE object, i.e. a root, so a [ThreadStatic] reference shows up as
+ * REFD_FROM_HEAP(block, offset) followed by an unclassified link for the block itself.
+ * Returns 1 if block_base is a thread-static block of a live managed thread; then:
+ *  out_native_thread_id = MonoInternalThread.tid (Win32 thread id on Windows)
+ *  out_klass / out_field = MonoClass* / MonoClassField* of the thread-static field covering the
+ *    byte offset (NULL if no field covers it, e.g. offset inside the pointer array at the start of block 0
+ *    or a freed slot); out_field_index = index of the field in the class' field array (0xFFFFFFFF if none);
+ *  out_offset_in_field = byte offset inside that field (non-zero e.g. for fields of struct type).
+ * Mono has no per-class thread-static area: every field gets its own slot in the per-thread blocks,
+ * so there is no "offset within the class", the field is identified directly.
+ * Any out pointer may be NULL. Locks taken: threads_mutex (coop-aware), then each domain's lock (one at a time,
+ * after the thread table was left). Does not allocate managed memory. Call from an attached thread.
+ */
+MONO_API uint32_t
+mono_custom_thread_static_find (void *block_base, uintptr_t offset, void **out_klass, void **out_field,
+	uint32_t *out_field_index, uint32_t *out_offset_in_field, uint64_t *out_native_thread_id)
+{
+	CustomThreadStaticBlockSearch bs;
+	CustomThreadStaticFieldSearch fs;
+
+	if (out_klass) *out_klass = NULL;
+	if (out_field) *out_field = NULL;
+	if (out_field_index) *out_field_index = 0xFFFFFFFFu;
+	if (out_offset_in_field) *out_offset_in_field = 0;
+	if (out_native_thread_id) *out_native_thread_id = 0;
+
+	if (!block_base || !threads)
+		return 0;
+
+	bs.block_base = block_base;
+	bs.thread = NULL;
+	bs.index = 0;
+	mono_threads_lock ();
+	mono_g_hash_table_foreach (threads, custom_thread_static_thread_cb, &bs);
+	if (bs.thread && out_native_thread_id)
+		*out_native_thread_id = (uint64_t)bs.thread->tid;
+	mono_threads_unlock ();
+	if (!bs.thread)
+		return 0;
+
+	fs.index = bs.index;
+	fs.offset = (guint32)offset;
+	fs.field = NULL;
+	fs.offset_in_field = 0;
+	if (offset < (uintptr_t)static_data_size [bs.index])
+		mono_domain_foreach (custom_thread_static_domain_cb, &fs);
+
+	if (fs.field) {
+		MonoClass *klass = fs.field->parent;
+		if (out_klass) *out_klass = klass;
+		if (out_field) *out_field = fs.field;
+		if (out_offset_in_field) *out_offset_in_field = fs.offset_in_field;
+		if (out_field_index)
+			*out_field_index = (uint32_t)(fs.field - m_class_get_fields (klass));
+	}
+	return 1;
+}
+// CUSTOM-END

@@ -2288,3 +2288,40 @@ mono_gc_strong_handle_foreach(GFunc func, gpointer user_data)
 
 MONO_EMPTY_SOURCE_FILE (boehm_gc);
 #endif /* no Boehm GC */
+
+// CUSTOM
+/*
+ * Classify an address reported by the back-pointer trace as a slot of Mono's GC handle table.
+ * Boehm handle tables (HandleData.entries) are registered GC root regions, so an object held by a
+ * GCHandle is reported as a root whose address is the handle slot.
+ * Returns 1 if addr lies in an occupied slot and stores the type (0 weak, 1 weak-track-resurrection,
+ * 2 normal, 3 pinned; same values as System.Runtime.InteropServices.GCHandleType). Returns 0 otherwise.
+ * Takes handle_section (plain mutex). Does not allocate. out_handle_type may be NULL.
+ */
+MONO_API uint32_t
+mono_custom_gchandle_find_slot (void *addr, uint32_t *out_handle_type)
+{
+	uint32_t result = 0;
+	int type;
+
+	lock_handles (NULL);
+	for (type = HANDLE_TYPE_MIN; type <= HANDLE_PINNED && !result; ++type) {
+		HandleData *h;
+		for (h = gc_handles [type]; h; h = h->next) {
+			char *begin = (char *)&h->entries [0];
+			char *end = begin + sizeof (gpointer) * HANDLE_COUNT;
+			if ((char *)addr >= begin && (char *)addr < end) {
+				guint slot = (guint)(((char *)addr - begin) / sizeof (gpointer));
+				if (slot_occupied (h, slot)) {
+					result = 1;
+					if (out_handle_type)
+						*out_handle_type = (uint32_t)type;
+				}
+				break;
+			}
+		}
+	}
+	unlock_handles (NULL);
+	return result;
+}
+// CUSTOM-END
