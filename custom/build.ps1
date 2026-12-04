@@ -11,16 +11,16 @@
   of the Visual Studio used (Unity used VS2019 -> v142). Here it is an explicit parameter.
   This script builds the libmono-dynamic project (the project that produces the DLL) with the same properties.
 
-.PARAMETER PlatformToolset  Default v142 (what Unity's VS2019 recipe implies). Fails if not installed.
-.PARAMETER WindowsSdkVersion  Empty = let MSBuild choose (latest installed), as Unity's recipe does.
+.PARAMETER PlatformToolset  Default v143 (documented deviation: Unity used v142 / VS2019). Fails if not installed.
+.PARAMETER WindowsSdkVersion  Default 10.0.26100.0; empty = let MSBuild choose the latest installed.
 .PARAMETER Vanilla  Build the unmodified upstream base commit in a temporary worktree (comparison build).
 .PARAMETER AllowDirty  Build even if the work tree or the bdwgc submodule has uncommitted changes.
 #>
 [CmdletBinding()]
 param(
 	[ValidateSet('Release', 'Debug')][string]$Configuration = 'Release',
-	[string]$PlatformToolset = 'v142',
-	[string]$WindowsSdkVersion = '',
+	[string]$PlatformToolset = 'v143',
+	[string]$WindowsSdkVersion = '10.0.26100.0',
 	[switch]$Vanilla,
 	[switch]$AllowDirty,
 	[switch]$Clean,
@@ -77,12 +77,14 @@ if ($Vanilla) {
 	Invoke-Git $repo @('worktree', 'add', '--detach', $worktree, $base.mono) | Out-Null
 	Invoke-Git $worktree @('submodule', 'update', '--init', '--depth', '1', 'external/bdwgc') | Out-Null
 	Invoke-Git (Join-Path $worktree "external/bdwgc") @("submodule", "update", "--init", "--depth", "1", "libatomic_ops") | Out-Null
+	Invoke-Git $worktree @("submodule", "update", "--init", "--depth", "1", "external/corefx") | Out-Null
 	$src = $worktree
 	$AllowDirty = $true # fresh worktree
 	$label = 'vanilla'
 } else {
 	Invoke-Git $repo @('submodule', 'update', '--init', '--depth', '1', 'external/bdwgc') | Out-Null
 	Invoke-Git (Join-Path $repo "external/bdwgc") @("submodule", "update", "--init", "--depth", "1", "libatomic_ops") | Out-Null
+	Invoke-Git $repo @("submodule", "update", "--init", "--depth", "1", "external/corefx") | Out-Null
 	$label = 'custom'
 }
 $bdwgcDir = Join-Path $src 'external\bdwgc'
@@ -142,6 +144,7 @@ $manifest = [ordered]@{
 	platformToolset    = $PlatformToolset
 	windowsSdk         = $sdkUsed
 	dirty              = [bool]$dirty
+	deviationsFromUnityRecipe = @("builds only msvc/libmono-dynamic.vcxproj instead of mono.sln", "platform toolset $PlatformToolset instead of v142 (VS2019, linker 14.29)")
 	dll                = 'mono-2.0-bdwgc.dll'
 	dllSize            = (Get-Item $dll).Length
 	dllSha256          = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower()

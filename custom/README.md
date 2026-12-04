@@ -20,22 +20,24 @@ object stays alive (leak tracing).
 
     git clone --depth 1 --single-branch --branch custom/6000.0-mbe <fork-url> mono
     cd mono
-    ./custom/build.ps1                          # Release, toolset v142 (Unity recipe)
+    ./custom/build.ps1                          # Release, toolset v143
     ./custom/build.ps1 -Configuration Debug
-    ./custom/build.ps1 -PlatformToolset v143 -WindowsSdkVersion 10.0.26100.0   # use what is installed
+    ./custom/build.ps1 -PlatformToolset v142   # Unity's toolset, if installed
     ./custom/build.ps1 -Vanilla                 # unmodified upstream base, for comparison
 
 Output: `custom/out/<custom|vanilla>/<Configuration>/` with `mono-2.0-bdwgc.dll`, `.pdb` and `manifest.json`
 (commits, upstream bases, msbuild properties, toolset, compiler, SDK, time, sha256).
-The script refuses a dirty tree unless `-AllowDirty`. Only `external/bdwgc` and its nested `libatomic_ops` are initialised (shallow, ~1 MB); no other submodule is needed.
+The script refuses a dirty tree unless `-AllowDirty`. Only `external/bdwgc`, its nested `libatomic_ops` (~1 MB) and `external/corefx` (Brotli sources, ~220 MB shallow) are initialised, all with depth 1, no other submodules; no other submodule is needed.
 
 Unity's recipe: `external/buildscripts/build_win_no_cygwin.pl` -> `build_runtime_vs.pl` runs msbuild on `msvc/mono.sln`
 with `Configuration`, `Platform=x64`, `MONO_TARGET_GC=boehm`, `MONO_USE_STATIC_C_RUNTIME=true` (static CRT).
 The toolset is not pinned in the repo; it is the VS2019 default (v142). The script builds the `libmono-dynamic` project
 (the project that produces the DLL) with the same properties.
 
-Current deviation: v142 is not installed on the dev machine, so builds were made with v143 (MSVC 14.44) and
-Windows SDK 10.0.26100.0.
+Deviations from Unity's recipe (also recorded in manifest.json):
+* Platform toolset v143 (MSVC 14.44) and Windows SDK 10.0.26100.0 by default. Unity used VS2019 (v142, linker 14.29);
+  v142 is not installed here. The CRT is still linked statically (MONO_USE_STATIC_C_RUNTIME=true).
+* Only the `libmono-dynamic` project is built, not the whole `mono.sln`.
 
 ## Porting to a new Unity mono branch
 
